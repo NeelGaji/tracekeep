@@ -1,0 +1,28 @@
+# data: never commit raw traces or outputs
+data/raw/
+data/sample/
+output/
+*.parquet
+*.tar.gz
+*.csv
+!tests/fixtures/*.csv
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# spark
+spark-warehouse/
+metastore_db/
+derby.log
+
+# os / editors
+.DS_Store
+.idea/
+.vscode/
+.env

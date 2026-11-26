@@ -1,0 +1,22 @@
+# Versioned experiment config. Record the commit hash with every run.
+schema_version: "0.1"
+dataset:
+  slice_id: "MSCallGraph_0"      # TODO: confirm after schema inspection
+  raw_path: "data/raw"
+calibration:
+  fraction: 0.20                 # first 20% of trace timeline
+  slow_call_percentile: 95
+  rare_pattern_max_count: 5
+window_minutes: 5
+importance_weights:
+  latency: 0.45
+  rarity: 0.35
+  structure: 0.20
+budgets: [0.10, 0.25, 0.50]      # logical full-trace bytes per window
+methods:
+  hybrid: {latency: 0.50, rarity: 0.30, random: 0.20}
+  importance: {importance: 0.70, diversity: 0.20, random: 0.10}
+seeds: [0, 1, 2]
+spark:
+  master: "local[*]"
+  driver_memory: "4g"
