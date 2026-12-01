@@ -86,9 +86,9 @@ Requires Java 11+ for PySpark.
 
 | Member | Area | Branch |
 |---|---|---|
-| Sreesritha Sai Vemulapalli | Data and features | `feature/data-pipeline` |
-| Neel Gajiwala | Importance and selection | `feature/importance-engine` |
-| Anjana Modugu | Evaluation and demo | `feature/evaluation` |
+| Sreesritha | Data and features | `feature/data-pipeline` |
+| Neel | Importance and selection | `feature/importance-engine` |
+| Anjana | Evaluation and demo | `feature/evaluation` |
 
 - `main` is protected: changes land through PRs with one reviewer and passing tests.
 - Work is tracked in GitHub Issues with owner, input/output contract, acceptance check and due date.
