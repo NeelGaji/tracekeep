@@ -87,3 +87,16 @@ def test_fingerprint_depends_on_edge_set_not_order(spark):
     fp = {r["trace_id"]: r["edge_fingerprint"] for r in build_trace_features(records).collect()}
     assert fp["a"] == fp["b"]
     assert fp["a"] != fp["c"]
+
+
+def test_trace_edges_match_distinct_edges(spark):
+    from retention.features.traces import build_trace_edges
+
+    records, _ = clean(read_raw(spark, FIXTURE))
+    feats = build_trace_features(records)
+    trace_edges, edge_dim = build_trace_edges(records, feats)
+    per_trace = {r["trace_id"]: r["n"] for r in trace_edges.groupBy("trace_id").count().withColumnRenamed("count", "n").collect()}
+    expected = {r["trace_id"]: r["distinct_edges"] for r in feats.collect() if r["distinct_edges"] > 0}
+    assert per_trace == expected
+    assert edge_dim.count() == 3                      # A->B, B->C, B->D
+    assert set(trace_edges.columns) == {"trace_id", "window_id", "edge_id"}

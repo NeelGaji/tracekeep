@@ -3,7 +3,8 @@
 Example:
     python scripts/build_features.py --raw "data/raw/MSCallGraph_*.csv" --out data/sample/features
 
-Writes trace_features/ and invalid_rows/ (Parquet) and quality_summary.json to --out.
+Writes trace_features/, trace_edges/, edge_dim/ and invalid_rows/ (Parquet)
+and quality_summary.json to --out.
 """
 import argparse
 import json
@@ -13,7 +14,7 @@ from pyspark import StorageLevel
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-from retention.features.traces import build_trace_features
+from retention.features.traces import build_trace_edges, build_trace_features
 from retention.ingest.calls import DEDUP_MODES, clean, quality_summary, read_raw
 
 
@@ -46,13 +47,21 @@ def main() -> None:
     features.write.mode("overwrite").parquet(str(out / "trace_features"))
     invalid.write.mode("overwrite").parquet(str(out / "invalid_rows"))
 
+    # Edge tables join against the saved features, so the features are not recomputed.
+    saved = spark.read.parquet(str(out / "trace_features"))
+    trace_edges, edge_dim = build_trace_edges(records, saved)
+    trace_edges.write.mode("overwrite").parquet(str(out / "trace_edges"))
+    edge_dim.write.mode("overwrite").parquet(str(out / "edge_dim"))
+
     summary = quality_summary(raw, invalid, records)
     summary.update(
         raw=args.raw,
         dedup_mode=args.dedup_mode,
         window_minutes=args.window_minutes,
         last_window_id=last_window,
-        trace_rows_written=spark.read.parquet(str(out / "trace_features")).count(),
+        trace_rows_written=saved.count(),
+        trace_edge_rows_written=spark.read.parquet(str(out / "trace_edges")).count(),
+        distinct_edges=spark.read.parquet(str(out / "edge_dim")).count(),
     )
     (out / "quality_summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))

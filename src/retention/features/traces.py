@@ -111,3 +111,25 @@ def build_trace_features(
     return df.withColumn(
         "quality_flags", F.filter(flags, lambda x: x.isNotNull())
     ).select(F.col("traceid").alias("trace_id"), *FEATURE_COLUMNS[1:])
+
+
+def build_trace_edges(
+    records: DataFrame, features: DataFrame
+) -> tuple[DataFrame, DataFrame]:
+    """Edge-level tables for rarity counts.
+
+    Returns (trace_edges, edge_dim):
+      trace_edges: trace_id, window_id, edge_id (one row per trace and distinct known edge)
+      edge_dim:    edge_id, um, dm
+    edge_id is a 64-bit hash of (um, dm).
+    """
+    edges = (
+        records.filter(F.col("um").isNotNull() & F.col("dm").isNotNull())
+        .select(F.col("traceid").alias("trace_id"), "um", "dm")
+        .distinct()
+        .withColumn("edge_id", F.xxhash64(F.col("um"), F.col("dm")))
+    )
+    windows = features.select("trace_id", "window_id")
+    trace_edges = edges.join(windows, "trace_id").select("trace_id", "window_id", "edge_id")
+    edge_dim = edges.select("edge_id", "um", "dm").distinct()
+    return trace_edges, edge_dim
