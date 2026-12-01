@@ -1,0 +1,113 @@
+"""Trace-level features (S2): one row per trace.
+
+Definitions are in docs/feature-contract.md. Keep the two in sync.
+Input is the cleaned records table from retention.ingest.calls.clean().
+"""
+from __future__ import annotations
+
+from pyspark.sql import DataFrame
+from pyspark.sql import functions as F
+
+from retention.ingest.calls import DEFAULT_WINDOW_MS, collapse_calls
+
+# Fixed part of one record: timestamp (8 bytes) + rt (4 bytes).
+FIXED_RECORD_BYTES = 12
+_STRING_COLUMNS = ("traceid", "rpcid", "um", "dm", "rpctype", "interface")
+
+FEATURE_COLUMNS = [
+    "trace_id",
+    "earliest_ts",
+    "window_id",
+    "max_valid_duration_ms",
+    "call_count",
+    "distinct_edges",
+    "edge_fingerprint",
+    "max_fan_out",
+    "depth",
+    "logical_bytes",
+    "unknown_edge_share",
+    "quality_flags",
+]
+
+
+def record_bytes() -> F.Column:
+    """Estimated serialized size of one record: string lengths + 12 bytes.
+
+    Unknown names were set to null in the ingest step, so they count as 0.
+    """
+    total = F.lit(FIXED_RECORD_BYTES)
+    for c in _STRING_COLUMNS:
+        total = total + F.coalesce(F.length(F.col(c)), F.lit(0))
+    return total
+
+
+def _call_level(calls: DataFrame) -> DataFrame:
+    edge = F.when(
+        F.col("um").isNotNull() & F.col("dm").isNotNull(),
+        F.concat_ws("->", F.col("um"), F.col("dm")),
+    )
+    has_unknown = (F.col("um").isNull() | F.col("dm").isNull()).cast("double")
+    fingerprint = F.substring(
+        F.sha2(F.concat_ws("|", F.array_sort(F.collect_set(edge))), 256), 1, 16
+    )
+    return calls.groupBy("traceid").agg(
+        F.min("first_ts").alias("earliest_ts"),
+        F.max("max_abs_rt").alias("max_valid_duration_ms"),
+        F.sum("n_calls").alias("call_count"),
+        F.countDistinct(edge).alias("distinct_edges"),
+        fingerprint.alias("edge_fingerprint"),
+        F.max(F.size(F.split(F.col("rpcid"), r"\."))).alias("depth"),
+        F.avg(has_unknown).alias("unknown_edge_share"),
+    )
+
+
+def _fan_out(calls: DataFrame) -> DataFrame:
+    """Largest number of distinct child rpcids under one parent rpcid."""
+    parent = F.when(
+        F.col("rpcid").contains("."), F.regexp_replace(F.col("rpcid"), r"\.[^.]*$", "")
+    )
+    return (
+        calls.select("traceid", "rpcid")
+        .distinct()
+        .withColumn("parent", parent)
+        .filter(F.col("parent").isNotNull())
+        .groupBy("traceid", "parent")
+        .agg(F.countDistinct("rpcid").alias("n_children"))
+        .groupBy("traceid")
+        .agg(F.max("n_children").alias("max_fan_out"))
+    )
+
+
+def build_trace_features(
+    records: DataFrame,
+    window_ms: int = DEFAULT_WINDOW_MS,
+    last_window_id: int | None = None,
+) -> DataFrame:
+    """One feature row per trace. last_window_id (the last window of the slice)
+    adds the slice_edge flag to traces that start in it, since they may be cut off."""
+    calls = collapse_calls(records)
+    sizes = records.groupBy("traceid").agg(
+        F.sum(record_bytes()).cast("long").alias("logical_bytes")
+    )
+    df = (
+        _call_level(calls)
+        .join(_fan_out(calls), "traceid", "left")
+        .join(sizes, "traceid", "left")
+        .withColumn("max_fan_out", F.coalesce(F.col("max_fan_out"), F.lit(0)))
+        .withColumn(
+            "window_id", F.floor(F.col("earliest_ts") / F.lit(window_ms)).cast("long")
+        )
+    )
+    slice_edge = (
+        F.when(F.col("window_id") == F.lit(last_window_id), F.lit("slice_edge"))
+        if last_window_id is not None
+        else F.lit(None).cast("string")
+    )
+    flags = F.array(
+        F.when(F.col("unknown_edge_share") > 0, F.lit("has_unknown_names")),
+        F.when(F.col("distinct_edges") == 0, F.lit("no_known_edges")),
+        slice_edge,
+    )
+    return df.withColumn(
+        "quality_flags", F.filter(flags, lambda x: x.isNotNull())
+    ).select(F.col("traceid").alias("trace_id"), *FEATURE_COLUMNS[1:])
