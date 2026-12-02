@@ -1,0 +1,15 @@
+,traceid,timestamp,rpcid,um,rpctype,dm,interface,rt
+0,t1,1000,0.1,A,rpc,B,iface1,25
+1,t1,1001,0.1,A,rpc,B,iface1,-20
+2,t1,1001,0.1,A,rpc,B,iface1,-20
+3,t1,1002,0.1.1,B,mc,C,,0
+4,t1,1002,0.1.1,B,mc,C,,0
+5,t1,1003,0.1.2,B,db,D,,1
+6,t2,299999,0.1,A,http,(?),iface2,40
+7,t2,300000,0.1.1,(?),rpc,B,iface3,-5
+8,t2,300001,0.1.2,,rpc,B,iface3,0
+9,,300002,0.1,A,rpc,B,iface1,10
+10,t3,300003,0.1,A,rpc,B,iface1,abc
+11,t3,xyz,0.1,A,rpc,B,iface1,5
+12,t3,300004,,A,rpc,B,iface1,5
+13,t3,300005,0.1,A,userDefined,B,iface4,3
