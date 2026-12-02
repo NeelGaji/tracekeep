@@ -26,6 +26,7 @@ FEATURE_COLUMNS = [
     "depth",
     "logical_bytes",
     "unknown_edge_share",
+    "interior_orphan_share",
     "quality_flags",
 ]
 
@@ -58,6 +59,7 @@ def _call_level(calls: DataFrame) -> DataFrame:
         fingerprint.alias("edge_fingerprint"),
         F.max(F.size(F.split(F.col("rpcid"), r"\."))).alias("depth"),
         F.avg(has_unknown).alias("unknown_edge_share"),
+        F.countDistinct("rpcid").alias("n_rpcids"),
     )
 
 
@@ -78,6 +80,31 @@ def _fan_out(calls: DataFrame) -> DataFrame:
     )
 
 
+def _interior_orphans(calls: DataFrame) -> DataFrame:
+    """Per trace: rpcids of depth 3 or more whose parent rpcid is not in the trace.
+
+    Depth-2 rpcids (parent is the top-level call) are not counted: the top-level
+    call is often not logged at all.
+    """
+    rp = (
+        calls.select("traceid", "rpcid")
+        .distinct()
+        .withColumn("depth", F.size(F.split(F.col("rpcid"), r"\.")))
+        .withColumn(
+            "parent",
+            F.when(F.col("rpcid").contains("."), F.regexp_replace(F.col("rpcid"), r"\.[^.]*$", "")),
+        )
+    )
+    have = rp.select("traceid", F.col("rpcid").alias("parent"), F.lit(1).alias("found"))
+    return (
+        rp.filter(F.col("depth") >= 3)
+        .join(have, ["traceid", "parent"], "left")
+        .filter(F.col("found").isNull())
+        .groupBy("traceid")
+        .agg(F.count("*").alias("interior_orphans"))
+    )
+
+
 def build_trace_features(
     records: DataFrame,
     window_ms: int = DEFAULT_WINDOW_MS,
@@ -92,8 +119,13 @@ def build_trace_features(
     df = (
         _call_level(calls)
         .join(_fan_out(calls), "traceid", "left")
+        .join(_interior_orphans(calls), "traceid", "left")
         .join(sizes, "traceid", "left")
         .withColumn("max_fan_out", F.coalesce(F.col("max_fan_out"), F.lit(0)))
+        .withColumn(
+            "interior_orphan_share",
+            F.coalesce(F.col("interior_orphans"), F.lit(0)) / F.col("n_rpcids"),
+        )
         .withColumn(
             "window_id", F.floor(F.col("earliest_ts") / F.lit(window_ms)).cast("long")
         )

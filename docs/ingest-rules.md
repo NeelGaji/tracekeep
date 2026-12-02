@@ -65,3 +65,27 @@ Raw 6,088,846 rows, invalid 0, removed by dedup 188,523, clean 5,900,323, traces
 - Unknown names are excluded from edges and flagged per trace (feeds R(t)).
 - `window_id` is an integer here. `audit-schema.md` has it as a string.
 - Shared slice: archives 0 to 9, with 0 and 1 for calibration. `configs/base.yaml` still says `MSCallGraph_0`.
+
+## Trace completeness (S7)
+
+Measured on archives 0 and 1 (262,722 traces). The parent of an rpcid is the rpcid without its last
+segment (`0.1.3.2` has parent `0.1.3`).
+
+| Traces | Count | Share |
+|---|---|---|
+| no missing parents | 56,922 | 21.7% |
+| only the top-level call is missing | 42,847 | 16.3% |
+| at least one interior call is missing (parent of an rpcid at depth 3 or more) | 162,953 | 62.0% |
+
+- Across both archives, 11.2% of distinct rpcids (1,045,689 of 9,339,551) have no parent in their trace.
+- In traces with interior gaps, the median share of affected rpcids is 12.5%, the 90th percentile is 30%.
+- Roots: 256,963 traces use rpcids starting with `0`, 4,935 start with `9`, and 824 use both.
+- Only 56% of traces contain a single-segment rpcid (a root call).
+
+What it means:
+- Most traces are incomplete in the released data, before any retention method touches them.
+- Depth and fan-out come from the rpcid strings, so a missing parent does not change them. Missing
+  leaves and siblings still lower them.
+- The edge fingerprint changes when calls are missing, so incomplete traces may look rare.
+- Evaluation results should be reported with and without traces that have interior gaps.
+- Traces that start with `9` are not treated specially yet.

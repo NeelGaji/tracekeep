@@ -100,3 +100,25 @@ def test_trace_edges_match_distinct_edges(spark):
     assert per_trace == expected
     assert edge_dim.count() == 3                      # A->B, B->C, B->D
     assert set(trace_edges.columns) == {"trace_id", "window_id", "edge_id"}
+
+
+def test_interior_orphan_share(spark):
+    rows = [
+        ("g", 1, "0.1", "A", "rpc", "B", "i", 5),
+        ("g", 2, "0.1.2.5", "B", "rpc", "C", "i", 5),   # parent 0.1.2 is missing
+        ("g", 3, "0.1.3", "B", "rpc", "C", "i", 5),     # parent 0.1 is there
+        ("ok", 1, "0.1", "A", "rpc", "B", "i", 5),
+        ("ok", 2, "0.1.1", "B", "rpc", "C", "i", 5),
+        ("top", 1, "0.1", "A", "rpc", "B", "i", 5),      # top-level call missing: not counted
+        ("alone", 1, "0.1.1", "A", "rpc", "B", "i", 5),  # parent 0.1 is missing
+    ]
+    records = spark.createDataFrame(rows, RECORD_SCHEMA)
+    share = {r["trace_id"]: r["interior_orphan_share"] for r in build_trace_features(records).collect()}
+    assert share["g"] == pytest.approx(1 / 3)
+    assert share["ok"] == 0.0
+    assert share["top"] == 0.0
+    assert share["alone"] == 1.0
+
+
+def test_fixture_traces_have_no_interior_gaps(features):
+    assert all(f["interior_orphan_share"] == 0.0 for f in features.values())

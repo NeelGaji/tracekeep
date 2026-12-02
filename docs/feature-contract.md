@@ -36,3 +36,10 @@ Also written: `invalid_rows/` (rows that failed validation, with a reason) and `
 - `window_id` is an integer here. `audit-schema.md` has it as a string.
 
 S1 details (schema, rt conventions, dedup, missing names): `docs/ingest-rules.md`.
+
+## S7 addition
+
+`interior_orphan_share` (double), placed after `unknown_edge_share`: the share of the trace's
+distinct rpcids whose parent rpcid is not in the trace. Only rpcids of depth 3 or more count.
+A depth-2 rpcid has the top-level call as its parent, and that call is often not logged.
+It is a number and not a flag, because most traces have some gap (see ingest-rules.md).
