@@ -1,3 +1,34 @@
+# Batch benchmark (S8)
+
+Owner: Sreesritha. Script: `scripts/benchmark.py`. Results are appended to `data/sample/benchmark.csv`
+(not committed).
+
+Setup: one MacBook Air with 8 cores, Spark in local mode (`local[*]`), 4 GB driver memory, 200 shuffle
+partitions. The input is the first N rows of MSCallGraph archives 0 to 3. Each run reads the rows, cleans
+them (`ingest`), and builds the trace feature table (`features`), written as Parquet.
+
+Command:
+
+    python scripts/benchmark.py --raw "data/raw/MSCallGraph_*.csv" --sizes 100000 1000000 5000000 10000000 --out data/sample/benchmark.csv
+
+| Raw rows | Total | Rows per second | Read | Clean | Features | Traces | Feature Parquet |
+|---|---|---|---|---|---|---|---|
+| 100,000 | 18.1 s | 5,515 | 9.2 s | 1.7 s | 7.2 s | 2,351 | 0.1 MB |
+| 1,000,000 | 53.0 s | 18,861 | 27.4 s | 5.5 s | 20.1 s | 22,019 | 1.0 MB |
+| 5,000,000 | 228.5 s | 21,883 | 56.0 s | 25.8 s | 146.7 s | 107,260 | 4.5 MB |
+| 10,000,000 | 433.7 s | 23,055 | 82.4 s | 62.3 s | 289.0 s | 211,635 | 8.5 MB |
+
+## Findings
+
+- Throughput is about 22,000 rows per second from 5M rows up. Time grew 1.9x when the rows doubled from
+  5M to 10M, so the pipeline looks linear in this range.
+- A five-minute window has about 6.1M raw rows, so processing one window takes about 4.5 minutes here.
+  The original proposal's target was 60 seconds per window after it closes. On this machine the batch
+  pipeline is 4 to 5 times slower than that target. The proposal called it a benchmark target and not a
+  promise.
+- The feature stage takes about two thirds of the time at 5M and 10M rows. Reading is next.
+- The 100,000 row run includes Spark start-up and is not representative.
+
 ## Shuffle partitions
 
 Total time and feature-stage time at 5M rows:
