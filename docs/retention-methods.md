@@ -43,3 +43,17 @@ turn and refill what is left without picking a trace twice.
 - The `select` interface above, and where M3 and M4 live (`selection/` next to these files).
 - The README gives M1 to M4 and the budgets to Neel, and the wave table gives S4 to S6 to Sreesritha.
   I have built S4 to S6 so nothing is blocked. Whoever owns them should say so in the issues.
+
+## Method contract and run_id (N1)
+
+Owner: Neel. Code: `src/retention/selection/base.py` and `methods.py`.
+
+- Agreed interface: Sreesritha's `select(features, fraction, seed) -> bool array` above, unchanged. `methods.py`
+  registers every method twice: `METHODS` (bool) and `STEP_METHODS` (which step kept each trace, for the audit).
+- `run_method(features, RunConfig(method, budget, seed, run_id, schema_version, params))` runs one method on
+  scored features and returns one decision row per trace in the audit schema.
+- `make_run_id(config)` = first 10 hex of sha256 over the canonical JSON config, `-`, git short hash
+  (`-dirty` with uncommitted changes). One run_id covers the whole experiment, all methods, budgets and seeds.
+- `tests/test_method_contract.py` is the conformance test every method must pass: budget respected and at
+  least 98% used in every window, same result for the same seed, same result in any row order, and decision
+  rows with the audit columns.
