@@ -57,3 +57,17 @@ Owner: Neel. Code: `src/retention/selection/base.py` and `methods.py`.
 - `tests/test_method_contract.py` is the conformance test every method must pass: budget respected and at
   least 98% used in every window, same result for the same seed, same result in any row order, and decision
   rows with the audit columns.
+
+## Multi-bucket methods: M3 hybrid (N4)
+
+Owner: Neel. Code: `src/retention/selection/allocate.py` and `methods.py`. Built on `greedy_fill(..., blocked=)`.
+Each window's budget B is split into sub-quotas `floor(share * B)`. Buckets fill in order, each skipping
+traces already taken, and whatever is left of B is refilled at the end. Every kept trace records which step
+kept it (`selection_step` in the audit); `step_counts` gives the per-window fill log.
+
+| Method | Buckets in fill order | Refill |
+|---|---|---|
+| M3 | latency 50% (longest duration), rarity 30% (lowest calibration fingerprint count), random 20% | random |
+
+- M3 ranks rarity by the raw fingerprint count, not R(t), so it stays a baseline that does not use the score.
+- Mixes come from `configs/base.yaml` (`methods.hybrid`).
