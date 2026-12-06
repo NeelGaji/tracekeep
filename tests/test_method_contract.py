@@ -9,9 +9,9 @@ from retention.selection.base import RunConfig, make_run_id, run_method
 from retention.selection.budget import allocation_summary
 from retention.selection.methods import (
     METHODS,
-    SCORING_METHODS,
     STEP_METHODS,
     hybrid_steps,
+    importance_steps,
 )
 from retention.synthetic import fit_tables, make_traces
 
@@ -54,7 +54,7 @@ def test_run_method_rows_match_audit_schema(held, method):
     d = run_method(held, RunConfig(method, 0.25, 0, rid))
     assert list(d.columns) == AUDIT_COLUMNS
     assert len(d) == len(held) and d["trace_id"].is_unique
-    assert d["importance_score"].notna().all() == (method in SCORING_METHODS)
+    assert d["importance_score"].notna().all() == (method == "M4")
 
 
 def test_run_id_stable_and_config_sensitive():
@@ -82,3 +82,24 @@ def test_hybrid_buckets_overlap_without_double_picks():
     assert (steps[:5] == "latency").all()
     assert (steps[5:8] == "rarity").all()  # next rarest after the latency picks
     assert (steps != None).sum() == 10
+
+
+def test_m4_diversity_spreads_over_patterns():
+    # 30 traces of one rare pattern with high I(t), 10 other rare patterns with low I(t).
+    rows = [("a", 1, 0.9)] * 30 + [(f"p{i}", 0, 0.1) for i in range(10)] + [("common", 500, 0.0)] * 60
+    df = pd.DataFrame(rows, columns=["edge_fingerprint", "fp_count", "importance_score"])
+    df["trace_id"] = [f"t{i}" for i in range(len(df))]
+    df["window_id"], df["logical_bytes"] = 0, 10
+    df["rare_pattern"] = df["fp_count"] <= 5
+    steps = importance_steps(df, 0.5, 0, mix={"importance": 0.2, "diversity": 0.2, "random": 0.0})
+    div = df[steps == "diversity"]
+    assert div["edge_fingerprint"].nunique() == len(div) == 10   # one per pattern, not 10 copies of "a"
+
+
+def test_m4_keeps_at_least_the_rare_patterns_m2_keeps(held):
+    rare = held["rare_pattern"].to_numpy()
+    for f in (0.10, 0.25, 0.50):
+        for seed in (0, 1, 2):
+            m2 = held.loc[METHODS["M2"](held, f, seed) & rare, "edge_fingerprint"].nunique()
+            m4 = held.loc[METHODS["M4"](held, f, seed) & rare, "edge_fingerprint"].nunique()
+            assert m4 >= m2, (f, seed, m2, m4)

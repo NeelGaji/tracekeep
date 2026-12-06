@@ -151,7 +151,16 @@ Fits thresholds and rarity counts on the first 20% of the windows only.
 Runs on the held-out windows at the budgets and seeds in the config and prints budget use and
 slow-call recall.
 
-### 6. Benchmark
+### 6. All methods + decision audit (M1 to M4)
+
+    python scripts/run_methods.py --features data/sample/features --calibration data/sample/calibration \
+        --audit data/sample/audit --out data/sample/results.csv
+
+Scores the held-out traces (I(t) and reason codes), runs M1 to M4 at every budget and seed, writes one
+read-only audit file per (method, budget, seed) under `run_id=<config hash>-<commit>/`, checks the
+exactly-once invariant and prints slow-call recall, rare-pattern coverage and unseen-dependency recall.
+
+### 7. Benchmark
 
     python scripts/benchmark.py --raw "data/raw/MSCallGraph_*.csv" --sizes 1000000 5000000 --out data/sample/benchmark.csv
 
@@ -170,4 +179,4 @@ slow-call recall.
 - `docs/retention-methods.md`: byte budgets, fill rule, M1 and M2
 - `docs/benchmarks.md`: batch runtime and scaling results
 - `docs/importance-score.md`: I(t), its components and reason codes
-- `docs/audit-schema.md`: decision-audit record
+- `docs/audit-schema.md`: decision-audit record (v1), layout and invariant
