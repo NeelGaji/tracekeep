@@ -2,6 +2,7 @@
 import pandas as pd
 import pytest
 
+from retention.audit.schema import AUDIT_COLUMNS
 from retention.scoring.importance import score_traces
 from retention.selection.base import RunConfig, make_run_id, run_method
 from retention.selection.budget import allocation_summary
@@ -11,10 +12,6 @@ from retention.selection.methods import (
     STEP_METHODS,
 )
 from retention.synthetic import fit_tables, make_traces
-
-# Mirrors docs/audit-schema.md; replaced by the pyarrow schema in X3.
-DECISION_COLUMNS = ["trace_id", "window_id", "schema_version", "importance_score", "reason_codes", "method",
-                    "budget", "seed", "selected", "selection_step", "est_trace_bytes", "processing_time_ms", "run_id"]
 
 
 @pytest.fixture(scope="module")
@@ -53,7 +50,7 @@ def test_steps_agree_with_select(held, method):
 def test_run_method_rows_match_audit_schema(held, method):
     rid = make_run_id({"x": 1}, commit="test")
     d = run_method(held, RunConfig(method, 0.25, 0, rid))
-    assert list(d.columns) == DECISION_COLUMNS
+    assert list(d.columns) == AUDIT_COLUMNS
     assert len(d) == len(held) and d["trace_id"].is_unique
     assert d["importance_score"].notna().all() == (method in SCORING_METHODS)
 
