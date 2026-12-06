@@ -169,4 +169,5 @@ slow-call recall.
 - `docs/calibration.md`: thresholds, counts and rarity markers
 - `docs/retention-methods.md`: byte budgets, fill rule, M1 and M2
 - `docs/benchmarks.md`: batch runtime and scaling results
+- `docs/importance-score.md`: I(t), its components and reason codes
 - `docs/audit-schema.md`: decision-audit record
