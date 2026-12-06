@@ -1,4 +1,6 @@
-"""M3 hybrid and M4 importance-aware retention (N4, N5), plus the M1-M4 registry.
+"""M3 hybrid and M4 importance-aware retention (N4, N5), plus the M1-M4B registry.
+
+M4B is M4 ranked by I(t) per logical byte instead of I(t).
 
 Same interface as the baselines (docs/retention-methods.md):
     select(features, fraction, seed, **params) -> bool array aligned to the rows of features
@@ -39,12 +41,25 @@ def hybrid_steps(features: pd.DataFrame, fraction: float, seed: int, mix: dict |
     )
 
 
-def diversity_rank(features: pd.DataFrame, u: np.ndarray) -> np.ndarray:
-    """Within each window and edge fingerprint, 0 for the highest-I(t) trace, 1 for the next..."""
+def importance_value(features: pd.DataFrame, per_byte: bool = False) -> np.ndarray:
+    """The ranking value M4 sorts by: I(t), or I(t) per logical byte when per_byte (M4B)."""
+    i = features["importance_score"].to_numpy(dtype="float64")
+    if not per_byte:
+        return i
+    return i / np.maximum(features["logical_bytes"].to_numpy(dtype="float64"), 1.0)
+
+
+def diversity_rank(features: pd.DataFrame, u: np.ndarray, value: np.ndarray | None = None) -> np.ndarray:
+    """Within each window and edge fingerprint, 0 for the highest-value trace, 1 for the next...
+
+    value defaults to I(t); M4B passes I(t) per byte, so the cheapest good
+    representative of a pattern goes first.
+    """
+    v = features["importance_score"].to_numpy(dtype="float64") if value is None else np.asarray(value, dtype="float64")
     df = pd.DataFrame({
         "w": features["window_id"].to_numpy(),
         "fp": features["edge_fingerprint"].to_numpy(),
-        "neg_i": -features["importance_score"].to_numpy(dtype="float64"),
+        "neg_i": -v,
         "u": u,
     })
     df = df.sort_values(["w", "fp", "neg_i", "u"])
@@ -52,7 +67,8 @@ def diversity_rank(features: pd.DataFrame, u: np.ndarray) -> np.ndarray:
     return df["rank"].sort_index().to_numpy()
 
 
-def importance_steps(features: pd.DataFrame, fraction: float, seed: int, mix: dict | None = None) -> np.ndarray:
+def importance_steps(features: pd.DataFrame, fraction: float, seed: int, mix: dict | None = None,
+                     per_byte: bool = False) -> np.ndarray:
     """M4: highest I(t) first, then a rare-pattern diversity reserve, then random; refill by I(t).
 
     Diversity reserve: only rare_pattern traces (fingerprint seen <= k times in
@@ -60,12 +76,17 @@ def importance_steps(features: pd.DataFrame, fraction: float, seed: int, mix: di
     (rarest fingerprint first, best I(t) within it), then a second per
     fingerprint, and so on, so the reserve spreads over distinct patterns
     instead of piling onto one.
+
+    per_byte=True is M4B: every I(t) ordering above uses I(t) / logical_bytes
+    instead, so the byte budget is not spent on a few huge traces just because
+    large traces score high on structure and rarity.
     """
     m = {**IMPORTANCE_MIX, **(mix or {})}
     u = seeded_uniform(features["trace_id"], seed)
-    neg_i = -features["importance_score"].to_numpy(dtype="float64")
+    value = importance_value(features, per_byte)
+    neg_i = -value
     fp = features["fp_count"].to_numpy(dtype="float64")
-    rank = diversity_rank(features, u)
+    rank = diversity_rank(features, u, value)
     return allocate_buckets(
         features, fraction,
         buckets=[
@@ -86,6 +107,15 @@ def select_importance(features, fraction, seed, mix=None) -> np.ndarray:
     return importance_steps(features, fraction, seed, mix) != None
 
 
+def importance_per_byte_steps(features, fraction, seed, mix=None) -> np.ndarray:
+    """M4B: M4 with every I(t) ordering replaced by I(t) per logical byte."""
+    return importance_steps(features, fraction, seed, mix, per_byte=True)
+
+
+def select_importance_per_byte(features, fraction, seed, mix=None) -> np.ndarray:
+    return importance_per_byte_steps(features, fraction, seed, mix) != None
+
+
 def _single_step(fn, name):
     def steps(features, fraction, seed, **_):
         sel = fn(features, fraction, seed)
@@ -101,12 +131,14 @@ STEP_METHODS = {
     "M2": _single_step(select_latency, "latency"),
     "M3": hybrid_steps,
     "M4": importance_steps,
+    "M4B": importance_per_byte_steps,
 }
 METHODS = {
     "M1": select_random,
     "M2": select_latency,
     "M3": select_hybrid,
     "M4": select_importance,
+    "M4B": select_importance_per_byte,
 }
 # Methods whose ranking uses I(t); the audit records importance_score only for these.
-SCORING_METHODS = {"M4"}
+SCORING_METHODS = {"M4", "M4B"}

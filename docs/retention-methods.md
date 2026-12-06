@@ -69,8 +69,12 @@ kept it (`selection_step` in the audit); `step_counts` gives the per-window fill
 |---|---|---|
 | M3 | latency 50% (longest duration), rarity 30% (lowest calibration fingerprint count), random 20% | random |
 | M4 | importance 70% (highest I(t)), diversity 20%, random 10% | highest I(t) |
+| M4B | same as M4, but every I(t) ordering uses I(t) / logical_bytes | highest I(t) per byte |
 
 - M3 ranks rarity by the raw fingerprint count, not R(t), so it stays a baseline that does not use the score.
 - M4's diversity reserve only takes `rare_pattern` traces, and takes one trace per fingerprint first (rarest
   fingerprint first, best I(t) within it), then a second per fingerprint, so it spreads over patterns.
+- Why M4B exists: on the real Alibaba run, M4 kept about 2% of traces at a 10% byte budget. A_structure and
+  rarity grow with trace size, so ranking by raw I(t) spends the byte budget on a few huge traces. M4B ranks by
+  importance per byte (the usual knapsack density). M4 stays unchanged so both can be reported.
 - Mixes come from `configs/base.yaml` (`methods.hybrid`, `methods.importance`).

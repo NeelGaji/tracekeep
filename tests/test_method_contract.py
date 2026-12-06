@@ -54,7 +54,7 @@ def test_run_method_rows_match_audit_schema(held, method):
     d = run_method(held, RunConfig(method, 0.25, 0, rid))
     assert list(d.columns) == AUDIT_COLUMNS
     assert len(d) == len(held) and d["trace_id"].is_unique
-    assert d["importance_score"].notna().all() == (method == "M4")
+    assert d["importance_score"].notna().all() == (method in ("M4", "M4B"))
 
 
 def test_run_id_stable_and_config_sensitive():
@@ -103,3 +103,29 @@ def test_m4_keeps_at_least_the_rare_patterns_m2_keeps(held):
             m2 = held.loc[METHODS["M2"](held, f, seed) & rare, "edge_fingerprint"].nunique()
             m4 = held.loc[METHODS["M4"](held, f, seed) & rare, "edge_fingerprint"].nunique()
             assert m4 >= m2, (f, seed, m2, m4)
+
+
+def size_biased_traces():
+    """Big traces score high (as on real Alibaba data); each small trace has its own rare pattern."""
+    big = pd.DataFrame({"edge_fingerprint": "big", "fp_count": 50, "importance_score": 0.9,
+                        "logical_bytes": 1000, "rare_pattern": False}, index=range(10))
+    small = pd.DataFrame({"edge_fingerprint": [f"p{i}" for i in range(100)], "fp_count": 0,
+                          "importance_score": 0.6, "logical_bytes": 100, "rare_pattern": True})
+    df = pd.concat([big, small], ignore_index=True)
+    df["trace_id"] = [f"t{i}" for i in range(len(df))]
+    df["window_id"] = 0
+    return df
+
+
+def test_m4b_does_not_spend_budget_on_a_few_huge_traces():
+    df = size_biased_traces()                            # 20,000 bytes; 10% budget = 2,000
+    m4, m4b = METHODS["M4"](df, 0.10, 0), METHODS["M4B"](df, 0.10, 0)
+    assert m4b.sum() > m4.sum()
+    rare = df["rare_pattern"].to_numpy()
+    assert df.loc[m4b & rare, "edge_fingerprint"].nunique() > df.loc[m4 & rare, "edge_fingerprint"].nunique()
+
+
+def test_m4b_equals_m4_when_all_traces_are_the_same_size(held):
+    same = held.assign(logical_bytes=100)
+    for seed in (0, 1):
+        assert (METHODS["M4"](same, 0.25, seed) == METHODS["M4B"](same, 0.25, seed)).all()
