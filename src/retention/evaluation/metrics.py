@@ -63,18 +63,41 @@ def budget_respected(features, selected_ids, budget_frac: float, tol: float = 1e
 
 
 def audit_completeness(eligible_ids, decisions: pd.DataFrame) -> pd.DataFrame:
-    """Per (method, run_id): fraction of eligible traces with exactly one decision."""
-    eligible = set(eligible_ids)
+    """Measure exactly-once coverage for every audit partition."""
+    from retention.audit.schema import PARTITION_KEYS
+
+    eligible = set(str(t) for t in eligible_ids)
     rows = []
-    for (method, run_id), g in decisions.groupby(["method", "run_id"]):
-        counts = g[g[TRACE_ID].isin(eligible)].groupby(TRACE_ID).size()
+
+    for key, g in decisions.groupby(PARTITION_KEYS, dropna=False):
+        counts = g[TRACE_ID].astype("string").value_counts(dropna=False)
+        expected_counts = counts[counts.index.isin(eligible)]
+        missing = len(eligible) - len(expected_counts)
+        duplicated = int((counts > 1).sum())
+        extra = int((~counts.index.isin(eligible)).sum())
+
         rows.append({
-            "method": method, "run_id": run_id,
-            "exactly_one_frac": (counts == 1).sum() / len(eligible) if eligible else float("nan"),
-            "missing": len(eligible) - len(counts),
-            "duplicated": int((counts > 1).sum()),
+            **dict(zip(PARTITION_KEYS, key)),
+            "exactly_one_frac": (
+                float((expected_counts == 1).sum() / len(eligible))
+                if eligible else float("nan")
+            ),
+            "missing": missing,
+            "duplicated": duplicated,
+            "extra": extra,
+            "ok": bool(
+                len(eligible)
+                and not (missing or duplicated or extra)
+                and all(pd.notna(k) for k in key)
+            ),
         })
-    return pd.DataFrame(rows)
+
+    return pd.DataFrame(
+        rows,
+        columns=[*PARTITION_KEYS, "exactly_one_frac",
+                 "missing", "duplicated", "extra", "ok"]
+    )
+
 
 
 def leakage_check(calib: pd.DataFrame, evaluation: pd.DataFrame) -> bool:
