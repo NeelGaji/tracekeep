@@ -6,6 +6,7 @@ output/
 *.tar.gz
 *.csv
 !tests/fixtures/*.csv
+!results/*.csv
 
 # python
 __pycache__/
