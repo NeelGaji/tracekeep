@@ -105,3 +105,68 @@ Requires Java 11+ for PySpark.
 | Dec 3–5 | Final batch results, ablations, audit completeness, storage overhead |
 | Dec 6–8 | Working demo, report draft, rehearsal |
 | Dec 9 | Fresh-clone reproduction, presentation |
+
+## Running the pipeline
+
+Tested on macOS with Python 3.10, Java 17 and 8 cores. Spark runs in local mode.
+Seeds, budgets and calibration settings come from `configs/base.yaml`.
+
+### 1. Data
+
+Each MSCallGraph archive is one five-minute window (about 160 MB compressed, 1.2 GB as CSV). The
+pipeline works on any number of archives. Four are enough for development:
+
+    mkdir -p data/raw && cd data/raw
+    for i in 0 1 2 3; do
+      curl -C - -O http://aliopentrace.oss-cn-beijing.aliyuncs.com/v2021MicroservicesTraces/MSCallGraph/MSCallGraph_$i.tar.gz
+      tar -xzf MSCallGraph_$i.tar.gz && rm MSCallGraph_$i.tar.gz
+    done
+    cd ../..
+
+Keep about 10 GB free for the CSV files and Spark's temporary files.
+
+### 2. Tests
+
+    pytest
+
+The first test that uses Spark takes about 30 seconds to start.
+
+### 3. Trace features
+
+    python scripts/build_features.py --raw "data/raw/MSCallGraph_*.csv" --out data/sample/features
+
+Writes `trace_features/`, `trace_edges/`, `edge_dim/`, `invalid_rows/` and `quality_summary.json`.
+Four archives take a few minutes.
+
+### 4. Calibration
+
+    python scripts/build_calibration.py --features data/sample/features --out data/sample/calibration
+
+Fits thresholds and rarity counts on the first 20% of the windows only.
+
+### 5. Baseline methods (M1 random, M2 latency-aware)
+
+    python scripts/run_baselines.py --features data/sample/features --calibration data/sample/calibration --out data/sample/baselines.csv
+
+Runs on the held-out windows at the budgets and seeds in the config and prints budget use and
+slow-call recall.
+
+### 6. Benchmark
+
+    python scripts/benchmark.py --raw "data/raw/MSCallGraph_*.csv" --sizes 1000000 5000000 --out data/sample/benchmark.csv
+
+### Troubleshooting
+
+- `JAVA_GATEWAY_EXITED` when Spark starts: check `java -version`. Java 17 works. Java 19 did not.
+- Spark errors about connecting to a Wi-Fi address (for example on university Wi-Fi):
+  `export SPARK_LOCAL_IP=127.0.0.1`
+- Long runs on a laptop: prefix the command with `caffeinate -i` so the Mac does not sleep.
+
+### More detail
+
+- `docs/ingest-rules.md`: file layout, rt conventions, dedup and missing-name rules, trace completeness
+- `docs/feature-contract.md`: columns of the trace feature table
+- `docs/calibration.md`: thresholds, counts and rarity markers
+- `docs/retention-methods.md`: byte budgets, fill rule, M1 and M2
+- `docs/benchmarks.md`: batch runtime and scaling results
+- `docs/audit-schema.md`: decision-audit record
