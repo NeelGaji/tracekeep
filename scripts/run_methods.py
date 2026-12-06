@@ -1,10 +1,10 @@
-"""Score held-out traces, run M1-M4 at every budget and seed, write the decision audit, verify it.
+"""Score held-out traces, run M1-M4B at every budget and seed, write the decision audit, verify it.
 
 Example:
     python scripts/run_methods.py --features data/sample/features \
         --calibration data/sample/calibration --audit data/sample/audit --out data/sample/results.csv
 
-Weights, budgets, seeds and the M3/M4 mixes come from the config. run_id = hash of
+Weights, budgets, seeds and the M3/M4/M4B mixes come from the config. run_id = hash of
 the config + git commit, so a rerun with the same config and code refuses to
 overwrite its audit (delete the run_id directory to rerun on purpose).
 """
@@ -37,7 +37,7 @@ def main() -> None:
     p.add_argument("--calibration", required=True, help="directory written by build_calibration.py")
     p.add_argument("--audit", required=True, help="root directory for the decision audit")
     p.add_argument("--config", default="configs/base.yaml")
-    p.add_argument("--methods", nargs="+", default=["M1", "M2", "M3", "M4"])
+    p.add_argument("--methods", nargs="+", default=["M1", "M2", "M3", "M4", "M4B"])
     p.add_argument("--out", help="optional CSV path for per-run metrics")
     args = p.parse_args()
 
@@ -60,7 +60,8 @@ def main() -> None:
     print("reason code shares:", held[["slow_call", "rare_pattern", "rare_edge", "unseen_dependency",
                                        "unusual_structure"]].mean().round(4).to_dict())
 
-    mixes = {"M3": cfg["methods"]["hybrid"], "M4": cfg["methods"]["importance"]}
+    mixes = {"M3": cfg["methods"]["hybrid"], "M4": cfg["methods"]["importance"],
+             "M4B": cfg["methods"]["importance"]}
     rows = []
     for method in args.methods:
         params = {"mix": mixes[method]} if method in mixes else {}

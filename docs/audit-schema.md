@@ -14,9 +14,9 @@ trace feature table (calibration windows are not decided on). Stored as Parquet,
 | trace_id | string | |
 | window_id | int64 | `earliest_ts // 300000`, same as the feature table (was string in the draft) |
 | schema_version | string | audit schema version, "1.0" |
-| importance_score | double, nullable | I(t); set only for methods that rank by it (M4), null for M1 to M3 |
+| importance_score | double, nullable | I(t); set only for methods that rank by it (M4, M4B), null for M1 to M3 |
 | reason_codes | list<string> | slow_call, rare_pattern, rare_edge, unseen_dependency, unusual_structure. Same for every method |
-| method | string | M1..M4 |
+| method | string | M1..M4, M4B |
 | budget | double | 0.10 / 0.25 / 0.50 |
 | seed | int32 | |
 | selected | bool | |
