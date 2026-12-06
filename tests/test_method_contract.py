@@ -4,12 +4,14 @@ import pytest
 
 from retention.audit.schema import AUDIT_COLUMNS
 from retention.scoring.importance import score_traces
+from retention.selection.allocate import step_counts
 from retention.selection.base import RunConfig, make_run_id, run_method
 from retention.selection.budget import allocation_summary
 from retention.selection.methods import (
     METHODS,
     SCORING_METHODS,
     STEP_METHODS,
+    hybrid_steps,
 )
 from retention.synthetic import fit_tables, make_traces
 
@@ -59,3 +61,24 @@ def test_run_id_stable_and_config_sensitive():
     assert make_run_id({"a": 1, "b": 2}, "c") == make_run_id({"b": 2, "a": 1}, "c")
     assert make_run_id({"a": 1}, "c") != make_run_id({"a": 2}, "c")
 
+
+def test_hybrid_fills_each_bucket_then_refills(held):
+    steps = hybrid_steps(held, 0.25, 0)
+    log = step_counts(held, steps).pivot(index="window_id", columns="step", values="bytes").fillna(0)
+    budget = (held.groupby("window_id")["logical_bytes"].sum() * 0.25)
+    share = log.div(budget, axis=0)
+    assert (share["latency"] > 0.47).all() and (share["latency"] <= 0.50).all()
+    assert (share["rarity"] > 0.27).all() and (share["rarity"] <= 0.30).all()
+    assert (share["random"] > 0.17).all() and (share["random"] <= 0.20).all()
+
+
+def test_hybrid_buckets_overlap_without_double_picks():
+    # The slowest traces are also the rarest: the rarity bucket must skip them, not re-pick them.
+    df = pd.DataFrame({
+        "trace_id": [f"t{i}" for i in range(20)], "window_id": 0, "logical_bytes": 10,
+        "max_valid_duration_ms": list(range(100, 80, -1)), "fp_count": list(range(20)),
+    })
+    steps = hybrid_steps(df, 0.5, 0)       # budget 100 bytes = 10 traces: 5 latency, 3 rarity, 2 random
+    assert (steps[:5] == "latency").all()
+    assert (steps[5:8] == "rarity").all()  # next rarest after the latency picks
+    assert (steps != None).sum() == 10
