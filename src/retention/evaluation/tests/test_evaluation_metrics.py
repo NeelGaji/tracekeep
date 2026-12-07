@@ -38,10 +38,40 @@ def test_budget(feats):
 
 
 def test_audit(feats):
-    dec = pd.DataFrame({"trace_id": ["a", "b", "b", "c"], "method": "M1",
-                        "run_id": 1, "selected": True})
+    dec = pd.DataFrame({
+        "trace_id": ["a", "b", "b", "c"],
+        "method": "M1",
+        "run_id": 1,
+        "budget": 0.1,
+        "seed": 0,
+        "selected": True,
+    })
     out = audit_completeness(feats["trace_id"], dec).iloc[0]
-    assert out["missing"] == 1 and out["duplicated"] == 1
+    assert out["missing"] == 1
+    assert out["duplicated"] == 1
+    assert not out["ok"]
+
+
+def test_audit_multiple_partitions(feats):
+    ids = feats["trace_id"].tolist()
+    dec = pd.DataFrame([
+        {"trace_id": t, "method": "M1", "run_id": 1,
+         "budget": b, "seed": s}
+        for b in (0.1, 0.25, 0.5)
+        for s in (0, 1, 2)
+        for t in ids
+    ])
+
+    out = audit_completeness(ids, dec)
+    assert len(out) == 9
+    assert out["ok"].all()
+    assert (out["exactly_one_frac"] == 1).all()
+
+    dec.loc[0, "trace_id"] = "ghost"
+    out = audit_completeness(ids, dec)
+    assert out["missing"].sum() == 1
+    assert out["extra"].sum() == 1
+    assert out["ok"].sum() == 8
 
 
 def test_leakage(feats):
