@@ -87,7 +87,7 @@ def main():
         calls.write.mode('errorifexists').option('compression','snappy').parquet(root+'/retained_calls')
         audit_local=write_decisions(d,local/'audit')
         # Arrow's local file is the existing repository audit format; publish identical records into HDFS.
-        spark.read.parquet(audit_local.resolve().as_uri()).select(*[f.strip().split()[0] for f in AUDIT_DDL.split(',')]).write.mode('errorifexists').parquet(root+'/audit')
+        spark.read.parquet(str(audit_local.resolve())).select(*[f.strip().split()[0] for f in AUDIT_DDL.split(',')]).write.mode('errorifexists').parquet(root+'/audit')
         if spark.read.parquet(root+'/audit').count()!=expected: raise RuntimeError('HDFS audit count mismatch')
         finished=time.time()*1000
         kept=d[d.selected].trace_id
