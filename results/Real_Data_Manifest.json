@@ -1,0 +1,16 @@
+{
+  "dataset": "alibaba-real-v2",
+  "raw": "/workspace/data/sample/real_demo_input/real_traces.csv",
+  "calibration_windows": [
+    0
+  ],
+  "window_minutes": 5,
+  "calibration_source": "data/sample/real_demo_input/calibration",
+  "limit_per_window": 0,
+  "windows": {
+    "1": {
+      "traces": 2000,
+      "original_traces": 2000
+    }
+  }
+}
