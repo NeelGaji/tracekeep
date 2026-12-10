@@ -73,7 +73,7 @@ def main():
             payload=envelope.select('trace_id',F.to_json(F.struct(*envelope.columns)).alias('payload'))
             payload.write.mode('errorifexists').parquet(root+f'/replay/window={window}')
             # Local mirror lets the producer send from Parquet without occupying Spark executors.
-            payload.write.mode('errorifexists').parquet((local/f'window={window}').resolve().as_uri())
+            payload.write.mode('errorifexists').parquet(str((local/f'window={window}').resolve()))
             manifest['windows'][str(window)]={'traces':n,'original_traces':total}
             f.unpersist()
         save_json(local/'manifest.json',manifest)
