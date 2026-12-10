@@ -4,6 +4,10 @@ Example:
     python scripts/run_methods.py --features data/sample/features \
         --calibration data/sample/calibration --audit data/sample/audit --out data/sample/results.csv
 
+Data-quality sensitivity (proposal section 2): rerun with flagged held-out traces removed, e.g.
+    ... --exclude-flags slice_edge has_unknown_names --out results/quality_excl.csv
+Calibration is unchanged; only the held-out set shrinks. Use a new --audit directory.
+
 Weights, budgets, seeds and the M3/M4/M4B mixes come from the config. run_id = hash of
 the config + git commit, so a rerun with the same config and code refuses to
 overwrite its audit (delete the run_id directory to rerun on purpose).
@@ -23,6 +27,7 @@ from retention.evaluation.metrics import (
     slow_call_recall,
     storage_reduction,
 )
+from retention.quality import KNOWN_FLAGS, drop_flagged
 from retention.scoring.importance import CalibrationTables, score_traces
 from retention.selection.allocate import step_counts
 from retention.selection.base import RunConfig, make_run_id, run_method
@@ -39,6 +44,8 @@ def main() -> None:
     p.add_argument("--config", default="configs/base.yaml")
     p.add_argument("--methods", nargs="+", default=["M1", "M2", "M3", "M4", "M4B"])
     p.add_argument("--out", help="optional CSV path for per-run metrics")
+    p.add_argument("--exclude-flags", nargs="*", default=[], choices=KNOWN_FLAGS, metavar="FLAG",
+                   help=f"drop held-out traces carrying any of these quality flags: {', '.join(KNOWN_FLAGS)}")
     args = p.parse_args()
 
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -47,12 +54,21 @@ def main() -> None:
     feats_dir = Path(args.features)
 
     t0 = time.perf_counter()
-    feats = pd.read_parquet(feats_dir / "trace_features", columns=FEATURE_COLS,
+    feats = pd.read_parquet(feats_dir / "trace_features",
+                            columns=FEATURE_COLS + (["quality_flags"] if args.exclude_flags else []),
                             filters=[("window_id", "not in", cal.window_ids)])
     edges = pd.read_parquet(feats_dir / "trace_edges", columns=["trace_id", "window_id", "edge_id"],
                             filters=[("window_id", "not in", cal.window_ids)])
     if feats.empty:
         raise SystemExit("no held-out windows: every window is in the calibration set")
+    n_all = len(feats)
+    feats, edges, n_dropped = drop_flagged(feats, edges, args.exclude_flags)
+    if args.exclude_flags:
+        print(f"excluded {n_dropped:,} of {n_all:,} held-out traces ({n_dropped / n_all:.1%}) "
+              f"flagged {args.exclude_flags}")
+        if feats.empty:
+            raise SystemExit("every held-out trace was excluded")
+        feats = feats.drop(columns="quality_flags")
     held = score_traces(feats, edges, cal, weights=cfg.get("importance_weights"))
     held["is_slow"], held["is_rare"] = held["slow_call"], held["rare_pattern"]
     print(f"run_id {run_id}: {len(held):,} held-out traces in windows "
@@ -73,6 +89,7 @@ def main() -> None:
                 sel = d["selected"].to_numpy()
                 rows.append({
                     "method": method, "budget": budget, "seed": seed,
+                    "excluded_flags": "+".join(args.exclude_flags) or "none",
                     "traces_kept_pct": round(100 * sel.mean(), 2),
                     "storage_reduction": round(storage_reduction(held, kept), 4),
                     "slow_recall": round(slow_call_recall(held, kept), 4),
