@@ -1,0 +1,14 @@
+{
+  "topic": "tracekeep-alibaba-real-v2-w1-real2",
+  "dataset": "alibaba-real-v2",
+  "window": 1,
+  "tag": "real2",
+  "expected": 2000,
+  "acked": 2000,
+  "requested_rate": 100.0,
+  "actual_rate": 100.03885071291768,
+  "producer_elapsed_s": 19.9922328749999,
+  "first_send_ms": 1796935348070,
+  "window_close_ms": 1796935368062.1501,
+  "trace_id_digest": "83702af88a91f19a0938e391f05e1551e8578e408baef245b723108818bda5e6"
+}

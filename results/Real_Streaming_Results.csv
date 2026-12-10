@@ -1,0 +1,2 @@
+dataset,topic,window_id,run_id,method,budget,seed,requested_replay_rate,actual_replay_rate,input_traces,retained_traces,retained_logical_bytes,total_logical_bytes,slow_recall,rare_pattern_coverage,stream_runtime_s,consumer_traces_per_s,window_close_to_output_s,p95_send_to_window_output_s,audit_ok,mode,workers
+alibaba-real-v2,tracekeep-alibaba-real-v2-w1-real2,1,1a0c7cb112-nogit,M4B,0.1,0,100.0,100.03885071291768,2000,1013,2401569,24023589,0.3333333333333333,0.3157894736842105,5.244992177000313,381.31610734714747,28.485806640625,47.47845678710938,True,availableNow,1
