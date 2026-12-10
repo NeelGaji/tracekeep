@@ -1,0 +1,76 @@
+name: tracekeep-lab
+x-spark: &spark
+  build: .
+  image: tracekeep-spark:3.5.5
+  user: root
+  working_dir: /workspace
+  volumes:
+    - ..:/workspace
+  environment:
+    PYTHONPATH: /workspace/src
+    PYSPARK_PYTHON: python3
+  entrypoint: ["/bin/bash", "-lc"]
+x-hadoop: &hadoop
+  image: apache/hadoop:3.4.1
+  user: root
+  environment:
+    HADOOP_CONF_DIR: /tracekeep-conf
+    HDFS_NAMENODE_USER: root
+    HDFS_DATANODE_USER: root
+  entrypoint: ["/bin/bash", "-lc"]
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_MESSAGE_MAX_BYTES: 16777216
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 18874368
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+  namenode:
+    <<: *hadoop
+    hostname: namenode
+    volumes:
+      - ./hadoop-conf:/tracekeep-conf:ro
+      - nn:/hdfs/name
+      - ..:/workspace:ro
+    command: ['mkdir -p /hdfs/name; if [ ! -f /hdfs/name/current/VERSION ]; then /opt/hadoop/bin/hdfs namenode -format -nonInteractive || exit 1; fi; exec /opt/hadoop/bin/hdfs namenode']
+    ports: ['127.0.0.1:9870:9870']
+  datanode:
+    <<: *hadoop
+    volumes:
+      - ./hadoop-conf:/tracekeep-conf:ro
+      - /hdfs/data
+    command: ['mkdir -p /hdfs/data; exec /opt/hadoop/bin/hdfs datanode']
+    depends_on: [namenode]
+  master:
+    <<: *spark
+    hostname: master
+    command: ['exec /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host master --port 7077 --webui-port 8080']
+    ports: ['127.0.0.1:8080:8080']
+  worker:
+    <<: *spark
+    command: ['exec /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker --cores 1 --memory 1536m spark://master:7077']
+    depends_on: [master]
+  runner:
+    <<: *spark
+    hostname: runner
+    command: ['sleep infinity']
+    depends_on: [kafka, namenode, datanode, master, worker]
+    volumes:
+      - ..:/workspace
+      - ivy:/root/.ivy2
+volumes:
+  nn:
+  ivy:
