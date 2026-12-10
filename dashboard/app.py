@@ -82,6 +82,66 @@ def main():
     st.set_page_config(page_title="TraceKeep", layout="wide")
     st.title("TraceKeep | Evaluation dashboard")
     st.caption("Importance-aware trace retention under equal logical byte budgets")
+
+    streaming_file = ROOT / "results" / "Real_Streaming_Results.csv"
+
+    if streaming_file.exists():
+        r = pd.read_csv(streaming_file).iloc[0]
+
+        with st.expander("Real-data streaming validation", expanded=True):
+            st.caption(
+                "Alibaba MSCallGraph | Held-out window 1 | "
+                "Bounded historical replay"
+            )
+
+            a, b, c, d = st.columns(4)
+
+            a.metric("Input traces", f"{int(r.input_traces):,}")
+            b.metric("Retained traces", f"{int(r.retained_traces):,}")
+            c.metric(
+                "Logical storage reduction",
+                f"{1-r.retained_logical_bytes/r.total_logical_bytes:.2%}"
+            )
+            d.metric(
+                "Audit completeness",
+                "100%" if str(r.audit_ok).lower() == "true"
+                else "Unverified"
+            )
+
+            a, b, c, d = st.columns(4)
+
+            a.metric(
+                "Consumer throughput",
+                f"{r.consumer_traces_per_s:.2f}/s"
+            )
+            b.metric(
+                "Window-close latency",
+                f"{r.window_close_to_output_s:.2f} s"
+            )
+            c.metric("Slow-call recall", f"{r.slow_recall:.2%}")
+            d.metric(
+                "Rare-pattern coverage",
+                f"{r.rare_pattern_coverage:.2%}"
+            )
+
+            if r.window_close_to_output_s <= 60:
+                st.success("60-second target met on this subset.")
+
+            st.caption(
+                f"{r.method} | {r.budget:.0%} logical byte budget | "
+                f"{int(r.workers)} Spark worker | "
+                f"Seed {int(r.seed)} | "
+                f"Replay rate: {r.actual_replay_rate:.2f} traces/s"
+            )
+
+            st.caption(
+                "Subset integration experiment, separate from "
+                "the larger batch evaluation. Not a production "
+                "streaming or multi-worker scalability benchmark."
+            )
+
+    st.divider()
+
     files = sorted((ROOT / "results").glob("real_m*.csv"), reverse=True)
     default = next((i for i, p in enumerate(files) if p.name == "real_m1-m4b_v2.csv"), 0)
     upload = st.sidebar.file_uploader("Upload results CSV", type="csv")
